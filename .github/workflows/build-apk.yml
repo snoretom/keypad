@@ -7,6 +7,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # Release 에 APK 올리기
     steps:
       - uses: actions/checkout@v5
 
@@ -27,3 +29,14 @@ jobs:
         with:
           name: KeyPad-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      # 폰에서 바로 받을 수 있게 Release 'latest' 에 APK 올림
+      # → https://github.com/snoretom/keypad/releases/latest/download/KeyPad.apk
+      - name: Publish APK to Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk KeyPad.apk
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest KeyPad.apk --title "KeyPad 최신 빌드" --notes "main 브랜치 최신 커밋 자동 빌드 (debug APK)" --latest
