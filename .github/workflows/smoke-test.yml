@@ -41,5 +41,13 @@ jobs:
             adb shell am start -W -n com.snoretom.keypad/.MainActivity
             sleep 10
             adb shell pidof com.snoretom.keypad && echo "APP_ALIVE" || echo "APP_DEAD"
+            adb shell appops set com.snoretom.keypad SYSTEM_ALERT_WINDOW allow
+            adb shell ime enable com.snoretom.keypad/.KeyImeService
+            adb shell ime set com.snoretom.keypad/.KeyImeService
+            sleep 5
+            adb shell am start -W -n com.snoretom.keypad/.MainActivity
+            sleep 8
+            adb shell pidof com.snoretom.keypad && echo "APP_ALIVE_WITH_IME" || echo "APP_DEAD_WITH_IME"
+            adb shell dumpsys window windows | grep -c "com.snoretom.keypad" || true
             adb logcat -d -b crash > crash.txt || true
             echo "===== CRASH LOG =====" && cat crash.txt

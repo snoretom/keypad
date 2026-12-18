@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -178,9 +179,16 @@ public class MainActivity extends Activity {
         renderButtons(c);
     }
 
+    /** 키보드 목록에서 켜져 있는지 (Settings.Secure 값은 최신 안드로이드에서 읽기 금지라 공식 API 사용) */
     private boolean isImeEnabled() {
-        String list = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_INPUT_METHODS);
-        return list != null && list.contains(getPackageName());
+        try {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            for (InputMethodInfo info : imm.getEnabledInputMethodList()) {
+                if (getPackageName().equals(info.getPackageName())) return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 
     private void renderButtons(KeyConfig c) {
