@@ -29,8 +29,8 @@ public class MainActivity extends Activity {
 
     private LinearLayout root;
     private TextView overlayStatus, imeStatus, serviceStatus;
-    private Button padBtn, editBtn, dpadBtn, wasdBtn, repeatBtn;
-    private EditText dpadSizeEdit, pressEdit, gapEdit, repeatEdit;
+    private Button padBtn, editBtn, dpadBtn, wasdBtn, repeatBtn, normalLongBtn;
+    private EditText dpadSizeEdit, pressEdit, gapEdit, repeatEdit, longPressEdit, kbHeightEdit;
     private LinearLayout buttonList;
 
     @Override
@@ -59,7 +59,7 @@ public class MainActivity extends Activity {
             imm.showInputMethodPicker();
         });
         serviceStatus = note("");
-        note("‘키 오버레이’는 글자를 치는 키보드 화면이 없어요. 채팅을 치거나 이 화면에서 숫자를 입력할 때는 "
+        note("게임 중 채팅은 ‘가A’ 전체 키보드로 칠 수 있어요(한/영). 이 설정 화면에서 숫자를 입력할 때는 "
                 + "③에서 평소 쓰는 키보드로 잠깐 바꿨다가 다시 돌아오면 돼요.");
 
         // ---- 2. 오버레이 ----
@@ -77,7 +77,18 @@ public class MainActivity extends Activity {
             s.setEditMode(!s.isEditMode());
             refresh();
         });
-        note("게임 화면의 ⌨ 동그라미: 탭 = 패드 보이기/숨기기 · 길게 = 편집 모드(버튼 끌어서 이동) 켜기/끄기 · 끌기 = ⌨ 이동");
+        note("게임 화면의 ⌨ 동그라미: 탭 = 패드 보이기/숨기기 · 길게 = 편집 모드(버튼 끌어서 이동) 켜기/끄기 · 끌기 = ⌨ 이동\n"
+                + "‘가A’ 동그라미: 탭 = 전체 키보드 열기/닫기 (F1~F12, 한/영 채팅, 🌐 = 갤럭시 기본 키보드로 전환 · 길게 = 키보드 선택)");
+        LinearLayout kbRow = row();
+        kbRow.addView(label("전체 키보드 높이"));
+        kbHeightEdit = number(0);
+        kbRow.addView(kbHeightEdit);
+        kbRow.addView(label("dp"));
+        Button kbSave = new Button(this);
+        kbSave.setText("적용");
+        kbSave.setOnClickListener(v -> edit(c -> c.kbHeight = clamp(parse(kbHeightEdit, 240), 140, 500)));
+        kbRow.addView(kbSave);
+        root.addView(kbRow);
 
         // ---- 3. 방향 패드 ----
         section("3. 원형 방향 패드");
@@ -98,6 +109,19 @@ public class MainActivity extends Activity {
         section("4. 키 버튼");
         note("일반 = 누르는 동안만 · 연타 = 탭하면 연타 시작, 다시 탭하면 정지 · 고정 = 탭하면 계속 누름, 다시 탭하면 뗌\n"
                 + "색: 회색 일반 · 파랑 연타 · 주황 고정 · 초록 테두리 = 켜져 있음");
+        note("게임 중에 버튼을 꾹 누르면(아래 시간) 메뉴가 떠서 일반/연타/고정 바꾸기, 위치 옮기기, 삭제를 할 수 있어요.");
+        LinearLayout lpRow = row();
+        lpRow.addView(label("길게 누르기"));
+        longPressEdit = number(0);
+        lpRow.addView(longPressEdit);
+        lpRow.addView(label("ms"));
+        Button lpSave = new Button(this);
+        lpSave.setText("적용");
+        lpSave.setOnClickListener(v -> edit(c -> c.longPressMs = clamp(parse(longPressEdit, 1200), 300, 5000)));
+        lpRow.addView(lpSave);
+        root.addView(lpRow);
+        normalLongBtn = button("", () -> edit(c -> c.normalLongPress = !c.normalLongPress));
+        note("일반 버튼을 게임에서 오래 누르고 있을 일이 많으면 위 옵션을 끄세요. 꺼도 ⌨ 길게(편집 모드)에서 버튼을 탭하면 메뉴가 떠요.");
         buttonList = new LinearLayout(this);
         buttonList.setOrientation(LinearLayout.VERTICAL);
         root.addView(buttonList);
@@ -176,6 +200,9 @@ public class MainActivity extends Activity {
         gapEdit.setText(String.valueOf(c.gapMs));
         repeatEdit.setText(String.valueOf(c.repeatMs));
         repeatBtn.setText("반복 신호: " + (c.repeat ? "켜짐" : "꺼짐"));
+        longPressEdit.setText(String.valueOf(c.longPressMs));
+        kbHeightEdit.setText(String.valueOf(c.kbHeight));
+        normalLongBtn.setText("일반 버튼도 길게 누르면 메뉴: " + (c.normalLongPress ? "켜짐" : "꺼짐"));
         renderButtons(c);
     }
 

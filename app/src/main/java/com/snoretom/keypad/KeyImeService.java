@@ -38,6 +38,8 @@ import java.util.Set;
  *
  * 화면 구성 (각각 작은 오버레이 창, 포커스를 뺏지 않음)
  *  - 동그란 ⌨ 버튼: 탭 = 패드 보이기/숨기기, 길게 = 편집 모드(위치 이동) 켜기/끄기
+ *  - "가A" 버튼: 전체 키보드 (F1~F12, 한/영 채팅, 🌐 기본 키보드로 전환)
+ *  - 키 버튼 길게 누르기: 일반/연타/고정 바꾸기, 삭제
  *  - 원형 방향 패드: 8방향 → 방향키 또는 WASD
  *  - 키 버튼들: 일반(누르는 동안) / 연타(토글) / 고정(토글)
  */
@@ -63,6 +65,11 @@ public class KeyImeService extends InputMethodService {
     private WindowManager.LayoutParams bubbleLp;
     private DpadView dpad;
     private WindowManager.LayoutParams dpadLp;
+    private TextView kbBtn;                       // 전체 키보드 열기 버튼 ("가A")
+    private WindowManager.LayoutParams kbBtnLp;
+    private FullKeyboard fullKb;
+    private View fullKbView;
+    private View menuView;                        // 버튼 길게 누르면 뜨는 설정 메뉴
     private final List<TextView> btnViews = new ArrayList<>();
     private final List<WindowManager.LayoutParams> btnLps = new ArrayList<>();
 
@@ -141,6 +148,7 @@ public class KeyImeService extends InputMethodService {
     }
 
     void setEditMode(boolean on) {
+        closeMenu();
         editMode = on;
         if (on) releaseAll();
         if (dpad != null) { dpad.editMode = on; dpad.invalidate(); }
@@ -194,6 +202,36 @@ public class KeyImeService extends InputMethodService {
             @Override boolean canDrag() { return true; }
         });
         wm.addView(bubble, bubbleLp);
+        showKbButton();
+    }
+
+    /** "가A" 버튼: 탭 = 전체 키보드 열기/닫기, 끌기 = 이동 */
+    private void showKbButton() {
+        if (!canDraw() || kbBtn != null) return;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int size = dp(48);
+        int x = cfg.kbBtnX >= 0 ? cfg.kbBtnX : (cfg.bubbleX >= 0 ? cfg.bubbleX : dm.widthPixels - size - dp(16));
+        int y = cfg.kbBtnY >= 0 ? cfg.kbBtnY : (cfg.bubbleY >= 0 ? cfg.bubbleY : dp(80)) + size + dp(10);
+        kbBtn = new TextView(this);
+        kbBtn.setText("가A");
+        kbBtn.setTextSize(14);
+        kbBtn.setTextColor(0xFFFFFFFF);
+        kbBtn.setGravity(Gravity.CENTER);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(0xDD202226);
+        bg.setStroke(dp(2), 0xAAFFFFFF);
+        kbBtn.setBackground(bg);
+        kbBtnLp = lp(size, size, x, y);
+        kbBtn.setOnTouchListener(new DragTouch(kbBtnLp, () -> {
+            cfg.kbBtnX = kbBtnLp.x;
+            cfg.kbBtnY = kbBtnLp.y;
+            cfg.save(this);
+        }) {
+            @Override void onTap() { toggleFullKeyboard(); }
+            @Override boolean canDrag() { return true; }
+        });
+        wm.addView(kbBtn, kbBtnLp);
     }
 
     private void refreshBubble() {
@@ -262,6 +300,9 @@ public class KeyImeService extends InputMethodService {
         hidePad();
         padShown = wasShown;
         if (bubble != null) { safeRemove(bubble); bubble = null; }
+        if (kbBtn != null) { safeRemove(kbBtn); kbBtn = null; }
+        hideFullKeyboard();
+        closeMenu();
     }
 
     private void safeRemove(View v) {
@@ -287,35 +328,201 @@ public class KeyImeService extends InputMethodService {
     // 터치 처리
     // =====================================================================
 
+    /**
+     * 키 버튼 터치
+     *  - 일반: 누르는 동안 키 누름
+     *  - 연타/고정: 짧게 탭하면 켜기/끄기 (손을 뗄 때)
+     *  - 길게 누르기(설정 시간): 설정 메뉴 (일반/연타/고정/삭제)
+     *  - 편집 모드: 끌기 = 이동, 탭 = 설정 메뉴
+     */
     private View.OnTouchListener buttonTouch(KeyConfig.Btn b, TextView v, WindowManager.LayoutParams p) {
         return new DragTouch(p, () -> {
             b.x = p.x;
             b.y = p.y;
             cfg.save(this);
         }) {
+            private boolean menuOpened;
+            private final Runnable longPress = () -> {
+                menuOpened = true;
+                if (b.mode == KeyConfig.NORMAL && v.isPressed()) {   // 메뉴 열기 전에 키부터 뗌
+                    v.setPressed(false);
+                    release(b.code);
+                }
+                showButtonMenu(b, p);
+            };
+
             @Override boolean canDrag() { return editMode; }
+            @Override void onTap() { if (editMode) showButtonMenu(b, p); }
 
             @Override
             boolean onRawTouch(MotionEvent e) {
-                if (editMode) return false;   // 편집 중엔 드래그만
+                if (editMode) return false;   // 편집 중엔 끌기/탭(메뉴)
                 int a = e.getActionMasked();
-                switch (b.mode) {
-                    case KeyConfig.NORMAL:
-                        if (a == MotionEvent.ACTION_DOWN) { v.setPressed(true); press(b.code); refreshButtons(); }
-                        else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                            v.setPressed(false); release(b.code); refreshButtons();
-                        }
-                        return true;
-                    case KeyConfig.TAP:
-                        if (a == MotionEvent.ACTION_DOWN) toggleTap(b);
-                        return true;
-                    case KeyConfig.HOLD:
-                        if (a == MotionEvent.ACTION_DOWN) toggleHold(b);
-                        return true;
+                if (a == MotionEvent.ACTION_DOWN) {
+                    menuOpened = false;
+                    if (b.mode != KeyConfig.NORMAL || cfg.normalLongPress) {
+                        h.postDelayed(longPress, cfg.longPressMs);
+                    }
+                    if (b.mode == KeyConfig.NORMAL) {
+                        v.setPressed(true);
+                        press(b.code);
+                        refreshButtons();
+                    }
+                } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                    h.removeCallbacks(longPress);
+                    if (menuOpened) return true;
+                    if (b.mode == KeyConfig.NORMAL) {
+                        if (v.isPressed()) { v.setPressed(false); release(b.code); refreshButtons(); }
+                    } else if (a == MotionEvent.ACTION_UP) {
+                        if (b.mode == KeyConfig.TAP) toggleTap(b); else toggleHold(b);
+                    }
                 }
                 return true;
             }
         };
+    }
+
+    // =====================================================================
+    // 버튼 설정 메뉴 (오버레이 위에서 바로)
+    // =====================================================================
+
+    private void showButtonMenu(KeyConfig.Btn b, WindowManager.LayoutParams anchor) {
+        closeMenu();
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(dp(6), dp(6), dp(6), dp(6));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xF0202226);
+        bg.setCornerRadius(dp(12));
+        bg.setStroke(dp(1), 0x66FFFFFF);
+        box.setBackground(bg);
+
+        TextView title = menuItem("‘" + b.label + "’ 버튼", 0xFF8A8D93, null);
+        box.addView(title);
+        String[] names = {"일반 (누르는 동안)", "연타 (토글)", "고정 (토글)"};
+        int[] colors = {0xFFFFFFFF, 0xFF7FB0FF, 0xFFFFC069};
+        for (int m = 0; m < 3; m++) {
+            final int mode = m;
+            String mark = b.mode == m ? "● " : "○ ";
+            box.addView(menuItem(mark + names[m], colors[m], () -> setButtonMode(b, mode)));
+        }
+        box.addView(menuItem("✎ 편집 모드 (위치 옮기기)", 0xFFF5C542, () -> { closeMenu(); setEditMode(!editMode); }));
+        box.addView(menuItem("🗑 이 버튼 삭제", 0xFFEF6B6B, () -> deleteButton(b)));
+        box.addView(menuItem("닫기", 0xFF8A8D93, this::closeMenu));
+
+        int w = dp(220);
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int x = Math.max(0, Math.min(anchor.x - w - dp(8), dm.widthPixels - w));
+        if (anchor.x - w - dp(8) < 0) x = Math.min(anchor.x + anchor.width + dp(8), dm.widthPixels - w);
+        int y = Math.max(dp(8), Math.min(anchor.y, dm.heightPixels - dp(330)));
+        WindowManager.LayoutParams mlp = lp(w, WindowManager.LayoutParams.WRAP_CONTENT, x, y);
+        menuView = box;
+        wm.addView(box, mlp);
+    }
+
+    private TextView menuItem(String text, int color, Runnable onClick) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(color);
+        t.setTextSize(15);
+        t.setPadding(dp(12), dp(10), dp(12), dp(10));
+        if (onClick != null) t.setOnClickListener(v -> onClick.run());
+        return t;
+    }
+
+    private void closeMenu() {
+        if (menuView != null) { safeRemove(menuView); menuView = null; }
+    }
+
+    private void setButtonMode(KeyConfig.Btn b, int mode) {
+        closeMenu();
+        // 지금 켜져 있던 상태는 끄고 바꿈
+        if (holdOn.remove(b)) release(b.code);
+        tapOn.remove(b);
+        b.mode = mode;
+        cfg.save(this);
+        refreshButtons();
+        toast("‘" + b.label + "’ → " + KeyConfig.MODE_NAMES[mode]);
+    }
+
+    private void deleteButton(KeyConfig.Btn b) {
+        closeMenu();
+        int i = cfg.buttons.indexOf(b);
+        if (i < 0) return;
+        if (holdOn.remove(b)) release(b.code);
+        tapOn.remove(b);
+        cfg.buttons.remove(i);
+        safeRemove(btnViews.remove(i));
+        btnLps.remove(i);
+        cfg.save(this);
+        refreshButtons();
+        toast("‘" + b.label + "’ 삭제");
+    }
+
+    // =====================================================================
+    // 전체 키보드
+    // =====================================================================
+
+    void toggleFullKeyboard() {
+        if (fullKbView != null) hideFullKeyboard(); else showFullKeyboard();
+    }
+
+    private void showFullKeyboard() {
+        if (!canDraw() || fullKbView != null) return;
+        fullKb = new FullKeyboard(this, kbHost);
+        fullKbView = fullKb.view();
+        WindowManager.LayoutParams klp = lp(WindowManager.LayoutParams.MATCH_PARENT, dp(cfg.kbHeight), 0, 0);
+        klp.gravity = Gravity.BOTTOM | Gravity.START;
+        klp.alpha = 0.95f;
+        wm.addView(fullKbView, klp);
+    }
+
+    private void hideFullKeyboard() {
+        if (fullKbView == null) return;
+        fullKb.onClose();
+        safeRemove(fullKbView);
+        fullKbView = null;
+        fullKb = null;
+    }
+
+    private final FullKeyboard.Host kbHost = new FullKeyboard.Host() {
+        @Override public void sendKey(int code, int action, int meta, long downTime) {
+            sendKeyMeta(code, action, 0, meta, downTime);
+        }
+        @Override public void commitText(String text) {
+            InputConnection ic = getCurrentInputConnection();
+            if (ic != null) ic.commitText(text, 1); else warnNoInput();
+        }
+        @Override public void setComposing(String text) {
+            InputConnection ic = getCurrentInputConnection();
+            if (ic != null) ic.setComposingText(text, 1); else warnNoInput();
+        }
+        @Override public void finishComposing() {
+            InputConnection ic = getCurrentInputConnection();
+            if (ic != null) ic.finishComposingText();
+        }
+        @Override public void closeKeyboard() { hideFullKeyboard(); }
+        @Override public void switchToOtherKeyboard() { switchToOtherIme(); }
+        @Override public void showKeyboardPicker() { showImePicker(); }
+        @Override public int dp(int v) { return KeyImeService.this.dp(v); }
+    };
+
+    /** 🌐: 이전에 쓰던 키보드(삼성 키보드 등)로 전환. 돌아올 땐 키보드 선택 창에서 ‘키 오버레이’ */
+    private void switchToOtherIme() {
+        hideFullKeyboard();
+        boolean ok = false;
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            try { ok = switchToPreviousInputMethod(); } catch (Exception ignored) {}
+        }
+        if (!ok) showImePicker();
+        else toast("기본 키보드로 전환 · 돌아오려면 키보드 선택에서 ‘키 오버레이’");
+    }
+
+    private void showImePicker() {
+        hideFullKeyboard();
+        android.view.inputmethod.InputMethodManager imm =
+                (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.showInputMethodPicker();
     }
 
     private View.OnTouchListener dpadTouch() {
@@ -519,16 +726,24 @@ public class KeyImeService extends InputMethodService {
     }
 
     private void sendKey(int code, int action, int repeat, long downTime) {
+        sendKeyMeta(code, action, repeat, 0, downTime);
+    }
+
+    private void warnNoInput() {
+        long now = SystemClock.uptimeMillis();
+        if (now - lastWarn > 3000) {
+            lastWarn = now;
+            toast("입력 대상이 없어요. 게임 화면(채팅창)을 한 번 터치하거나, 키보드가 ‘키 오버레이’인지 확인하세요");
+        }
+    }
+
+    private void sendKeyMeta(int code, int action, int repeat, int meta, long downTime) {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) {
-            long now = SystemClock.uptimeMillis();
-            if (now - lastWarn > 3000) {
-                lastWarn = now;
-                toast("입력 대상이 없어요. 게임 화면을 한 번 터치하거나, 키보드가 ‘키 오버레이’인지 확인하세요");
-            }
+            warnNoInput();
             return;
         }
-        ic.sendKeyEvent(new KeyEvent(downTime, SystemClock.uptimeMillis(), action, code, repeat, 0,
+        ic.sendKeyEvent(new KeyEvent(downTime, SystemClock.uptimeMillis(), action, code, repeat, meta,
                 KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
                 KeyEvent.FLAG_SOFT_KEYBOARD | KeyEvent.FLAG_KEEP_TOUCH_MODE));
     }

@@ -35,6 +35,10 @@ final class KeyConfig {
     int dpadSize = 170;       // dp
 
     int bubbleX = -1, bubbleY = -1;
+    int kbBtnX = -1, kbBtnY = -1;   // 전체 키보드 여는 버튼 위치
+    int kbHeight = 240;             // 전체 키보드 높이 (dp)
+    int longPressMs = 1200;         // 버튼 길게 눌러 설정 메뉴 열기까지 (ms)
+    boolean normalLongPress = true; // 일반 버튼도 길게 누르면 메뉴 (끄면 일반 버튼은 계속 누르고 있어도 메뉴 안 뜸)
 
     int pressMs = 30;         // 연타: 누르고 있는 시간
     int gapMs = 50;           // 연타: 다음 입력까지 간격
@@ -78,6 +82,11 @@ final class KeyConfig {
             k.dpadSize = o.optInt("dpadSize", 170);
             k.bubbleX = o.optInt("bubbleX", -1);
             k.bubbleY = o.optInt("bubbleY", -1);
+            k.kbBtnX = o.optInt("kbBtnX", -1);
+            k.kbBtnY = o.optInt("kbBtnY", -1);
+            k.kbHeight = o.optInt("kbHeight", 240);
+            k.longPressMs = Math.max(300, o.optInt("longPressMs", 1200));
+            k.normalLongPress = o.optBoolean("normalLongPress", true);
             k.pressMs = Math.max(1, o.optInt("pressMs", 30));
             k.gapMs = Math.max(1, o.optInt("gapMs", 50));
             k.repeat = o.optBoolean("repeat", true);
@@ -109,6 +118,11 @@ final class KeyConfig {
             o.put("dpadSize", dpadSize);
             o.put("bubbleX", bubbleX);
             o.put("bubbleY", bubbleY);
+            o.put("kbBtnX", kbBtnX);
+            o.put("kbBtnY", kbBtnY);
+            o.put("kbHeight", kbHeight);
+            o.put("longPressMs", longPressMs);
+            o.put("normalLongPress", normalLongPress);
             o.put("pressMs", pressMs);
             o.put("gapMs", gapMs);
             o.put("repeat", repeat);
