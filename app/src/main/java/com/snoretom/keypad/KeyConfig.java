@@ -17,7 +17,7 @@ final class KeyConfig {
     static final int TAP = 1;    // 연타 (토글)
     static final int HOLD = 2;   // 고정 (토글)
 
-    static final String[] MODE_NAMES = {"일반 (누르는 동안)", "연타 (토글)", "고정 (토글)"};
+    static final String[] MODE_NAMES = {"일반 (누르는 동안)", "연타 (토글)", "꾹 누르기 고정 (토글)"};
 
     static class Btn {
         int code;

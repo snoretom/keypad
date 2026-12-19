@@ -399,7 +399,7 @@ public class KeyImeService extends InputMethodService {
 
         TextView title = menuItem("‘" + b.label + "’ 버튼", 0xFF8A8D93, null);
         box.addView(title);
-        String[] names = {"일반 (누르는 동안)", "연타 (토글)", "고정 (토글)"};
+        String[] names = KeyConfig.MODE_NAMES;
         int[] colors = {0xFFFFFFFF, 0xFF7FB0FF, 0xFFFFC069};
         for (int m = 0; m < 3; m++) {
             final int mode = m;
